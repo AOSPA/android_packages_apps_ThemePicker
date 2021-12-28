@@ -31,7 +31,9 @@ import com.android.wallpaper.config.BaseFlags
 import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerHomeCustomizationOption.APP_ICONS
 import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerHomeCustomizationOption.COLORS
 import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerHomeCustomizationOption.COLOR_CONTRAST
+import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerHomeCustomizationOption.FONT
 import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerHomeCustomizationOption.GRID
+import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerHomeCustomizationOption.ICON_PACK
 import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerHomeCustomizationOption.PACK_THEME
 import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerHomeCustomizationOption.SCREEN_SAVER
 import com.android.wallpaper.customization.ui.util.ThemePickerCustomizationOptionUtil.ThemePickerLockCustomizationOption.CLOCK
@@ -173,6 +175,26 @@ constructor(
                                 false,
                             )
                     )
+                    if (customizationOptionsData.isFontCustomizationAvailable) {
+                        add(
+                            FONT to
+                                layoutInflater.inflate(
+                                    R.layout.customization_option_entry_font,
+                                    optionContainer,
+                                    false,
+                                )
+                        )
+                    }
+                    if (customizationOptionsData.isIconPackAvailable) {
+                        add(
+                            ICON_PACK to
+                                layoutInflater.inflate(
+                                    R.layout.customization_option_entry_icon_overlay,
+                                    optionContainer,
+                                    false,
+                                )
+                        )
+                    }
                     if (
                         customizationOptionsData.isIconStyleAvailable ||
                             customizationOptionsData.isShapeAvailable
@@ -255,6 +277,15 @@ constructor(
                     }
                     .also { bottomSheetContainer.addView(it) },
             )
+            if (customizationOptionsData.isFontCustomizationAvailable) {
+                put(FONT, inflateFloatingSheet(FONT, bottomSheetContainer, layoutInflater))
+            }
+            if (customizationOptionsData.isIconPackAvailable) {
+                put(
+                    ICON_PACK,
+                    inflateFloatingSheet(ICON_PACK, bottomSheetContainer, layoutInflater),
+                )
+            }
             put(APP_ICONS, inflateFloatingSheet(APP_ICONS, bottomSheetContainer, layoutInflater))
             if (customizationOptionsData.isGridCustomizationAvailable) {
                 put(
@@ -285,6 +316,8 @@ constructor(
             CLOCK -> R.layout.floating_sheet_clock
             SHORTCUTS -> R.layout.floating_sheet_shortcut
             COLORS -> R.layout.floating_sheet_colors
+            FONT -> R.layout.floating_sheet_font
+            ICON_PACK -> R.layout.floating_sheet_icon_overlay
             APP_ICONS -> R.layout.floating_sheet_app_icon
             GRID -> R.layout.floating_sheet_grid
             else ->
