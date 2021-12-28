@@ -23,6 +23,8 @@ class ThemePickerCustomizationOptionsData(
     val isIconStyleAvailable: Boolean,
     val isShapeAvailable: Boolean,
     val isColorCustomizationAvailable: Boolean,
+    val isFontCustomizationAvailable: Boolean,
+    val isIconPackAvailable: Boolean,
 ) : CustomizationOptionsData {
     val isIconCustomizationAvailable = isIconStyleAvailable || isShapeAvailable
 }
