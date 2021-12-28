@@ -47,6 +47,7 @@ import com.android.customization.picker.color.ui.binder.ColorsFloatingSheetBinde
 import com.android.customization.picker.color.ui.compose.ColorFloatingSheet
 import com.android.customization.picker.color.ui.view.ColorOptionIconView
 import com.android.customization.picker.color.ui.viewmodel.ColorOptionIconViewModel
+import com.android.customization.picker.font.ui.binder.FontFloatingSheetBinder
 import com.android.customization.picker.grid.ui.binder.GridFloatingSheetBinder
 import com.android.customization.picker.icon.ui.binder.AppIconFloatingSheetBinder
 import com.android.customization.picker.icon.ui.binder.ShapeIconViewBinder
@@ -54,6 +55,7 @@ import com.android.customization.picker.icon.ui.util.IconStyleViewUtil
 import com.android.customization.picker.quickaffordance.ui.binder.ShortcutFloatingSheetBinder
 import com.android.customization.picker.quickaffordance.ui.compose.ShortcutsFloatingSheet
 import com.android.customization.picker.settings.ui.binder.ColorContrastSectionViewBinder2
+import com.android.customization.picker.theme.ui.binder.IconOverlayFloatingSheetBinder
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockAxisStyle
 import com.android.themepicker.R
 import com.android.wallpaper.config.BaseFlags
@@ -267,6 +269,27 @@ constructor(private val defaultCustomizationOptionsBinder: DefaultCustomizationO
         val optionColorsIcon: ColorOptionIconView? =
             optionColors?.requireViewById(R.id.option_entry_icon)
 
+        if (customizationOptionsData.isIconPackAvailable) {
+            val entry =
+                homeScreenCustomizationOptionEntries
+                    .first { it.first == ThemePickerHomeCustomizationOption.ICON_PACK }
+                    .second
+            IconOverlayFloatingSheetBinder.bindEntry(
+                entry,
+                optionsViewModel.iconPackPickerViewModel,
+                optionsViewModel.onCustomizeIconPackClicked,
+                colorUpdateViewModel,
+                isOnMainScreen,
+                lifecycleOwner,
+            )
+        }
+
+        val optionFont =
+            homeScreenCustomizationOptionEntries
+                .firstOrNull { it.first == ThemePickerHomeCustomizationOption.FONT }
+                ?.second
+        val optionFontSample = optionFont?.requireViewById<TextView>(R.id.font_entry_sample)
+
         val optionAppIcons: View? =
             if (customizationOptionsData.isIconCustomizationAvailable) {
                 homeScreenCustomizationOptionEntries
@@ -300,6 +323,7 @@ constructor(private val defaultCustomizationOptionsBinder: DefaultCustomizationO
         ColorUpdateBinder.bind(
             setColor = { color ->
                 optionClockIcon.setColorFilter(color)
+                optionFontSample?.setTextColor(color)
                 if (isKeyguardQuickAffordanceEnabled) {
                     optionShortcutIcon1?.setColorFilter(color)
                     optionShortcutIcon2?.setColorFilter(color)
@@ -319,6 +343,22 @@ constructor(private val defaultCustomizationOptionsBinder: DefaultCustomizationO
 
         lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (optionFont != null) {
+                    val description =
+                        optionFont.requireViewById<TextView>(R.id.option_entry_description)
+                    launch {
+                        optionsViewModel.onCustomizeFontClicked.collect { onClick ->
+                            optionFont.setOnClickListener { onClick?.invoke() }
+                        }
+                    }
+                    launch {
+                        optionsViewModel.fontPickerViewModel.appliedFont.collect { font ->
+                            description.text = font.label
+                            optionFontSample?.typeface = font.headline
+                        }
+                    }
+                }
+
                 launch {
                     optionsViewModel.onCustomizeClockClicked.collect {
                         optionClock.setOnClickListener { _ -> it?.invoke() }
@@ -739,6 +779,32 @@ constructor(private val defaultCustomizationOptionsBinder: DefaultCustomizationO
                     )
                 }
         }
+
+        customizationOptionFloatingSheetViewMap?.get(ThemePickerHomeCustomizationOption.FONT)?.let {
+            FontFloatingSheetBinder.bind(
+                it,
+                optionsViewModel,
+                colorUpdateViewModel,
+                lifecycleOwner,
+                Dispatchers.IO,
+            )
+        }
+
+        customizationOptionFloatingSheetViewMap
+            ?.get(ThemePickerHomeCustomizationOption.ICON_PACK)
+            ?.let {
+                IconOverlayFloatingSheetBinder.bind(
+                    it,
+                    optionsViewModel.iconPackPickerViewModel,
+                    isActive = {
+                        optionsViewModel.selectedOption.value ==
+                            ThemePickerHomeCustomizationOption.ICON_PACK
+                    },
+                    colorUpdateViewModel,
+                    lifecycleOwner,
+                    Dispatchers.IO,
+                )
+            }
 
         customizationOptionFloatingSheetViewMap
             ?.get(ThemePickerHomeCustomizationOption.APP_ICONS)
