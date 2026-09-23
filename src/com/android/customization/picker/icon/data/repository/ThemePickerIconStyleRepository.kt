@@ -25,6 +25,7 @@ import android.stats.style.StyleEnums.APP_ICON_STYLE_THEMED
 import android.stats.style.StyleEnums.APP_ICON_STYLE_UNSPECIFIED
 import com.android.customization.module.CustomizationPreferences
 import com.android.customization.module.logging.ThemesUserEventLoggerImpl.Companion.TIMEOUT
+import com.android.customization.picker.icon.shared.model.IconPackStyle
 import com.android.customization.picker.icon.shared.model.IconStyle
 import com.android.customization.picker.icon.shared.model.IconStyleModel
 import com.android.customization.picker.icon.shared.model.ThemePickerIconStyle
@@ -45,6 +46,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -119,26 +121,109 @@ constructor(
                 initialValue = false,
             )
 
+    private val availableIconPacks: Flow<List<IconPackStyle>> =
+        previewUtilsFlow.map { it?.let(::queryIconPacks) ?: emptyList() }
+
+    private val selectedIconPackPackage: Flow<String> =
+        previewUtilsFlow
+            .flatMapLatest {
+                callbackFlow {
+                    var disposableHandle: DisposableHandle? = null
+                    if (it != null) {
+                        val contentObserver =
+                            object : ContentObserver(null) {
+                                override fun onChange(selfChange: Boolean) {
+                                    trySend(querySelectedIconPack(it.getUri(ICON_PACK)))
+                                }
+                            }
+                        contentResolver.registerContentObserver(
+                            it.getUri(ICON_PACK),
+                            /* notifyForDescendants= */ true,
+                            contentObserver,
+                        )
+
+                        trySend(querySelectedIconPack(it.getUri(ICON_PACK)))
+
+                        disposableHandle = DisposableHandle {
+                            contentResolver.unregisterContentObserver(contentObserver)
+                        }
+                    }
+                    awaitClose { disposableHandle?.dispose() }
+                }
+            }
+            .stateIn(
+                scope = backgroundScope,
+                started = SharingStarted.WhileSubscribed(),
+                initialValue = "",
+            )
+
     override val iconStyleModels: Flow<List<IconStyleModel>> =
-        isCustomizationAvailable.map { isThemedIconAvailable ->
+        combine(isCustomizationAvailable, availableIconPacks) { isThemedIconAvailable, iconPacks ->
             ThemePickerIconStyle.entries
                 .toList()
                 // Filter entries if themed icon is not available
                 .filter { isThemedIconAvailable || it != ThemePickerIconStyle.MONOCHROME }
+                .plus(iconPacks)
                 .map { it.toIconStyleModel() }
         }
 
     private fun IconStyle.toIconStyleModel(): IconStyleModel {
-        return IconStyleModel(iconStyle = this, name = Text.Resource(nameResId))
+        // A pack is named by its app, so it has no string resource to show.
+        val name = if (this is IconPackStyle) Text.Loaded(label) else Text.Resource(nameResId)
+        return IconStyleModel(iconStyle = this, name = name)
     }
 
     override val selectedIconStyle =
-        isThemedIconActivated.map {
-            when (it) {
-                true -> ThemePickerIconStyle.MONOCHROME
-                false -> ThemePickerIconStyle.DEFAULT
-            }
+        combine(isThemedIconActivated, selectedIconPackPackage, availableIconPacks) {
+            isThemedIconActivated,
+            selectedPackage,
+            iconPacks ->
+            iconPacks.firstOrNull { it.packageName == selectedPackage }
+                ?: when (isThemedIconActivated) {
+                    true -> ThemePickerIconStyle.MONOCHROME
+                    false -> ThemePickerIconStyle.DEFAULT
+                }
         }
+
+    private fun queryIconPacks(previewUtils: PreviewUtils): List<IconPackStyle> {
+        val iconPacks = mutableListOf<IconPackStyle>()
+        contentResolver
+            .query(
+                previewUtils.getUri(LIST_ICON_PACKS),
+                /* projection= */ null,
+                /* selection= */ null,
+                /* selectionArgs= */ null,
+                /* sortOrder= */ null,
+            )
+            ?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    iconPacks.add(
+                        IconPackStyle(
+                            cursor.getString(cursor.getColumnIndex(COL_ICON_PACK_PACKAGE)),
+                            cursor.getString(cursor.getColumnIndex(COL_ICON_PACK_LABEL)),
+                        )
+                    )
+                }
+            }
+        return iconPacks
+    }
+
+    private fun querySelectedIconPack(uri: Uri): String {
+        contentResolver
+            .query(
+                uri,
+                /* projection= */ null,
+                /* selection= */ null,
+                /* selectionArgs= */ null,
+                /* sortOrder= */ null,
+            )
+            ?.use { cursor ->
+                if (cursor.moveToNext()) {
+                    return cursor.getString(cursor.getColumnIndex(COL_ICON_PACK_PACKAGE))
+                }
+            }
+        return ""
+    }
 
     private fun getThemedIconEnabled(uri: Uri): Boolean {
         val cursor =
@@ -196,19 +281,27 @@ constructor(
     }
 
     override suspend fun setIconStyle(iconStyle: IconStyle): Boolean {
-        previewUtilsFlow.first()?.let {
-            val values = ContentValues()
-            values.put(COL_ICON_THEMED_VALUE, iconStyle == ThemePickerIconStyle.MONOCHROME)
-            val rowsUpdated =
-                contentResolver.update(
-                    it.getUri(ICON_THEMED),
-                    values,
-                    /* where= */ null,
-                    /* selectionArgs= */ null,
-                )
-            return rowsUpdated > 0
-        }
-        return false
+        val previewUtils = previewUtilsFlow.first() ?: return false
+        // Both are written, so a pack and the monochrome style are never set at once.
+        val packUpdated =
+            contentResolver.update(
+                previewUtils.getUri(ICON_PACK),
+                ContentValues().apply {
+                    put(COL_ICON_PACK_PACKAGE, (iconStyle as? IconPackStyle)?.packageName ?: "")
+                },
+                /* where= */ null,
+                /* selectionArgs= */ null,
+            )
+        val themedUpdated =
+            contentResolver.update(
+                previewUtils.getUri(ICON_THEMED),
+                ContentValues().apply {
+                    put(COL_ICON_THEMED_VALUE, iconStyle == ThemePickerIconStyle.MONOCHROME)
+                },
+                /* where= */ null,
+                /* selectionArgs= */ null,
+            )
+        return packUpdated > 0 || themedUpdated > 0
     }
 
     override suspend fun getIconStyleForLogging(): Int {
@@ -270,6 +363,11 @@ constructor(
 
     companion object {
         const val ICON_THEMED = "icon_themed"
+        // Keys for listing the installed icon packs, and reading or applying the selected one
+        private const val LIST_ICON_PACKS = "list_icon_packs"
+        private const val ICON_PACK = "icon_pack"
+        private const val COL_ICON_PACK_PACKAGE = "icon_pack_package"
+        private const val COL_ICON_PACK_LABEL = "icon_pack_label"
         const val SET_ICON_THEMED = "set_icon_themed"
         const val COL_ICON_THEMED_VALUE = "boolean_value"
         // String for building uri when querying and updating the boolean to hide the app names

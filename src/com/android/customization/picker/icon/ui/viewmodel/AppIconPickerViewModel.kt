@@ -310,10 +310,8 @@ constructor(
                 if (isShapeOptionsAvailable) selectedShape.text.asString(applicationContext) else ""
             val selectedIconStyleModel = iconStylesModels.find { it.iconStyle == selectedIconStyle }
             val appIconThemeString =
-                if (isIconStyleAvailable)
-                    selectedIconStyleModel?.iconStyle?.nameResId?.let {
-                        applicationContext.getString(it)
-                    }
+                // The name rather than the style's resource, as an icon pack is named by its app.
+                if (isIconStyleAvailable) selectedIconStyleModel?.name?.asString(applicationContext)
                 else null
             AppIconPickerSummaryViewModel2(
                 description =

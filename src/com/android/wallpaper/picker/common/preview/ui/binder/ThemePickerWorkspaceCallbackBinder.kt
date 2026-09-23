@@ -30,6 +30,7 @@ import com.android.customization.model.grid.DefaultShapeGridManager.Companion.CO
 import com.android.customization.model.grid.DefaultShapeGridManager.Companion.COL_SHAPE_KEY
 import com.android.customization.picker.clock.ui.view.ClockViewFactory
 import com.android.customization.picker.color.data.util.MaterialColorsGenerator
+import com.android.customization.picker.icon.shared.model.IconPackStyle
 import com.android.customization.picker.icon.shared.model.ThemePickerIconStyle
 import com.android.systemui.shared.keyguard.shared.model.KeyguardQuickAffordanceSlots.SLOT_ID_BOTTOM_END
 import com.android.systemui.shared.keyguard.shared.model.KeyguardQuickAffordanceSlots.SLOT_ID_BOTTOM_START
@@ -342,6 +343,22 @@ constructor(
                             }
 
                             launch {
+                                viewModel.appIconPickerViewModel.previewingIconStyle.collect {
+                                    safeSendMessage(
+                                        workspaceCallback,
+                                        MESSAGE_ID_UPDATE_COMMAND,
+                                        Bundle().apply {
+                                            putString(KEY_UPDATE_METHOD, METHOD_SET_ICON_PACK)
+                                            putString(
+                                                KEY_ICON_PACK_PACKAGE,
+                                                (it as? IconPackStyle)?.packageName ?: "",
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+
+                            launch {
                                 viewModel.appIconPickerViewModel.previewingShouldShowAppLabels
                                     .collect {
                                         safeSendMessage(
@@ -394,6 +411,8 @@ constructor(
         const val KEY_UPDATE_METHOD = "update_method"
         private const val METHOD_SET_WORKSPACE_ITEMS_LABEL_HIDDEN =
             "/set_workspace_items_label_hidden"
+        private const val METHOD_SET_ICON_PACK = "/icon_pack"
+        private const val KEY_ICON_PACK_PACKAGE = "icon_pack_package"
 
         fun safeSendMessage(workspaceCallback: Message, what: Int, data: Bundle) {
             try {

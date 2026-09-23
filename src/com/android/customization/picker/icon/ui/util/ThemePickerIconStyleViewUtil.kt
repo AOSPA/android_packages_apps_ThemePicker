@@ -23,6 +23,7 @@ import android.widget.ImageView
 import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.RecyclerView
 import com.android.customization.picker.icon.shared.model.IconStyle
+import com.android.customization.picker.icon.shared.model.IconPackStyle
 import com.android.customization.picker.icon.shared.model.IconStyleModel
 import com.android.customization.picker.icon.shared.model.ThemePickerIconStyle
 import com.android.customization.picker.icon.ui.binder.ShapeIconViewBinder
@@ -111,8 +112,11 @@ constructor(@ApplicationContext private val context: Context) : IconStyleViewUti
     }
 
     override fun getIcon(iconStyleModel: IconStyleModel?, shapePath: String?): Icon {
-        val previewIconPackageName = context.resources.getString(R.string.preview_icon_package)
-        val appIconDrawable = ShapeIconViewBinder.loadAppIcon(context, previewIconPackageName)
+        // A pack is shown by its own icon, the built-in styles by a sample app's.
+        val iconPackageName =
+            (iconStyleModel?.iconStyle as? IconPackStyle)?.packageName
+                ?: context.resources.getString(R.string.preview_icon_package)
+        val appIconDrawable = ShapeIconViewBinder.loadAppIcon(context, iconPackageName)
         return Icon.Loaded(
             drawable =
                 ShapeTileDrawable(
